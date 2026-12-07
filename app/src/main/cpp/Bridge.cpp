@@ -116,6 +116,15 @@ JNIEXPORT void JNICALL BRIDGE(setGbPalette)(JNIEnv* env, jobject, jstring name) 
     emulator.applyGbPalette(value);
 }
 
+JNIEXPORT jint JNICALL BRIDGE(configureTextures)(JNIEnv* env, jobject, jstring dir, jboolean dump,
+                                                 jboolean replace) {
+    return Emulator::instance().configureTextures(toString(env, dir), dump == JNI_TRUE, replace == JNI_TRUE);
+}
+
+JNIEXPORT jint JNICALL BRIDGE(dumpedTextureCount)(JNIEnv*, jobject) {
+    return Emulator::instance().dumpedTextureCount();
+}
+
 JNIEXPORT jint JNICALL BRIDGE(readFrame)(JNIEnv* env, jobject, jobject buffer, jboolean force) {
     auto* address = static_cast<uint8_t*>(env->GetDirectBufferAddress(buffer));
     if (!address) {

@@ -167,6 +167,12 @@ int Emulator::load(int romFd, int patchFd, const std::string& savePath) {
     }
 
     attachPeripherals();
+    memset(&textureCallbacks, 0, sizeof(textureCallbacks));
+    textureCallbacks.context = this;
+    textureCallbacks.videoFrameStarted = onVideoFrameStarted;
+    core->addCoreCallbacks(core, &textureCallbacks);
+    textures.configure(stringOption("textureDir"), intOption("textureDump", 0) != 0,
+                       intOption("textureReplace", 0) != 0);
     applyGbPalette(stringOption("gbPalette"));
     core->reset(core);
 
@@ -502,6 +508,35 @@ void Emulator::applyGbPalette(const std::string& name) {
         core->reloadConfigOption(core, "gb.pal", nullptr);
         return;
     }
+}
+
+int Emulator::configureTextures(const std::string& dir, bool dump, bool replace) {
+    std::lock_guard<std::mutex> lock(coreMutex);
+    textures.configure(dir, dump, replace);
+    return static_cast<int>(textures.replacementCount());
+}
+
+int Emulator::dumpedTextureCount() {
+    std::lock_guard<std::mutex> lock(coreMutex);
+    return static_cast<int>(textures.dumpedCount());
+}
+
+// Dipanggil mGBA di dalam runFrame (coreMutex sudah dipegang) saat frame baru dimulai,
+// yaitu setelah game selesai mengunggah tile di VBlank dan sebelum scanline pertama digambar.
+void Emulator::onVideoFrameStarted(void* context) {
+    Emulator* self = static_cast<Emulator*>(context);
+    if (!self->core || !self->textures.active() || self->core->platform(self->core) != mPLATFORM_GBA) {
+        return;
+    }
+    size_t size = 0;
+    void* vram = self->core->getMemoryBlock(self->core, 0x06000000, &size);
+    if (!vram || size < 0x18000) {
+        return;
+    }
+    // Mode bitmap (3-5) memakai 0x06000000-0x06013FFF sebagai framebuffer, bukan tile.
+    uint16_t dispcnt = self->core->busRead16(self->core, 0x04000000);
+    size_t start = (dispcnt & 7) >= 3 ? 0x14000 : 0;
+    self->textures.process(static_cast<uint8_t*>(vram), size, start);
 }
 
 int Emulator::readFrame(uint8_t* dst, size_t capacity, bool force) {

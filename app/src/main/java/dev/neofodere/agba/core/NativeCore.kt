@@ -31,4 +31,8 @@ object NativeCore {
     external fun setGbPalette(name: String)
     external fun readFrame(buffer: ByteBuffer, force: Boolean): Int
     external fun gbPalettes(): Array<String>
+
+    /** Atur folder texture (berisi dump/ dan replace/). Mengembalikan jumlah tile pengganti yang termuat. Hanya GBA. */
+    external fun configureTextures(dir: String, dump: Boolean, replace: Boolean): Int
+    external fun dumpedTextureCount(): Int
 }

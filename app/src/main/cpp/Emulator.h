@@ -17,6 +17,7 @@
 #include <mgba-util/audio-resampler.h>
 
 #include "AudioOutput.h"
+#include "TexturePack.h"
 
 struct CheatEntry {
     std::string name;
@@ -63,6 +64,10 @@ public:
     void applyCheats(const std::vector<CheatEntry>& cheats);
     void applyGbPalette(const std::string& name);
 
+    // Dump/replace texture (hanya GBA). Mengembalikan jumlah tile pengganti yang termuat.
+    int configureTextures(const std::string& dir, bool dump, bool replace);
+    int dumpedTextureCount();
+
     int readFrame(uint8_t* dst, size_t capacity, bool force);
 
     static std::vector<std::string> gbPaletteNames();
@@ -89,6 +94,7 @@ private:
     static int32_t onGyroZ(struct mRotationSource* source);
     static void onLuxSample(struct GBALuminanceSource* source);
     static uint8_t onLuxRead(struct GBALuminanceSource* source);
+    static void onVideoFrameStarted(void* context);
 
     struct mCore* core = nullptr;
     std::map<std::string, std::string> options;
@@ -137,4 +143,7 @@ private:
 
     int64_t nextFrameNanos = 0;
     bool resyncClock = true;
+
+    TexturePack textures;
+    struct mCoreCallbacks textureCallbacks = {};
 };
