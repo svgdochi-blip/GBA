@@ -1,24 +1,31 @@
-name: Release
+name: Build APK
 
 on:
-  push:
-    tags:
-      - 'v*'
-      - 'v[0-9]+.*'
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versi rilis (contoh: 1.0.0, kosongkan untuk otomatis)'
+        required: false
+        default: ''
+      publish_release:
+        description: 'Upload APK ke GitHub Releases? (true/false)'
+        required: false
+        default: 'true'
 
 permissions:
   contents: write
 
 jobs:
-  release:
+  build-apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v5
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -31,7 +38,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.AGBA_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/agba.jks"
+            echo "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/agba.jks"
             {
               echo "AGBA_KEYSTORE=$RUNNER_TEMP/agba.jks"
               echo "AGBA_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
@@ -40,24 +47,36 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
+      - name: Resolve version and tag
+        id: meta
+        run: |
+          RAW="${{ inputs.version }}"
+          if [ -z "$RAW" ]; then
+            RAW="${GITHUB_REF_NAME}"
+          fi
+          CLEAN="$(echo "$RAW" | sed -E 's/^v//; s/[^a-zA-Z0-9._-]/-/g')"
+          [ -z "$CLEAN" ] && CLEAN="dev"
+          echo "version=$CLEAN" >> "$GITHUB_OUTPUT"
+          echo "tag=v$CLEAN" >> "$GITHUB_OUTPUT"
+
       - name: Build APK
-        run: make apk VERSION="${GITHUB_REF_NAME#v}"
+        run: make apk VERSION="${{ steps.meta.outputs.version }}"
 
-      - name: Build AAB
-        run: make aab VERSION="${GITHUB_REF_NAME#v}"
-
-      - name: Upload AAB artifact
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: aGBA-aab-${{ github.ref_name }}
-          path: dist/*.aab
+          name: aGBA-apk-${{ steps.meta.outputs.version }}
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish release
+      - name: Publish APK release
+        if: ${{ inputs.publish_release == 'true' }}
         uses: ncipollo/release-action@v1
         with:
+          tag: ${{ steps.meta.outputs.tag }}
           artifacts: dist/*.apk
           artifactContentType: application/vnd.android.package-archive
           generateReleaseNotes: true
           allowUpdates: true
+          replacesArtifacts: true
