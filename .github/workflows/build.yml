@@ -3,7 +3,8 @@ name: Release
 on:
   push:
     tags:
-      - '*'
+      - 'v*'
+      - 'v[0-9]+.*'
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'

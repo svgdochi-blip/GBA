@@ -1,7 +1,7 @@
 VERSION ?= 1.0.0
-VERSION_CODE ?= $(shell echo '$(VERSION)' | awk -F. '{ printf "%d", $$1 * 10000 + $$2 * 100 + $$3 }')
+VERSION_CODE ?= $(shell v='$(VERSION)'; echo "$$v" | grep -Eq '^[0-9]+(\.[0-9]+){0,2}$$' || v='1.0.0'; echo "$$v" | awk -F. '{ maj=$$1+0; min=$$2+0; pat=$$3+0; if (maj<0) maj=0; if (min<0) min=0; if (pat<0) pat=0; c=maj*10000+min*100+pat; if (c<1) c=1; printf "%d", c }')
 
-BUILD ?= $(shell git rev-list --count HEAD 2>/dev/null || echo 0)
+BUILD ?= $(shell git rev-list --count HEAD 2>/dev/null || echo 1)
 
 GRADLE := sh ./gradlew --console=plain
 GRADLE_PROPERTIES := -PagbaVersionName=$(VERSION) -PagbaVersionCode=$(VERSION_CODE) -PagbaBuild=$(BUILD)

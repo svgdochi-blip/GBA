@@ -23,9 +23,18 @@ android {
         applicationId = "dev.neofodere.agba"
         minSdk = 26
         targetSdk = 37
-        versionCode = providers.gradleProperty("agbaVersionCode").map { it.toInt() }.getOrElse(1)
-        versionName = providers.gradleProperty("agbaVersionName").getOrElse("1.0.0")
-        resValue("string", "build_number", providers.gradleProperty("agbaBuild").getOrElse("0"))
+        versionCode = providers.gradleProperty("agbaVersionCode")
+            .map { it.toIntOrNull() ?: 1 }
+            .map { if (it < 1) 1 else it }
+            .getOrElse(1)
+        versionName = providers.gradleProperty("agbaVersionName")
+            .map { it.takeIf { v -> v.isNotBlank() } ?: "1.0.0" }
+            .getOrElse("1.0.0")
+        val agbaBuild = providers.gradleProperty("agbaBuild")
+            .map { it.toIntOrNull() ?: 1 }
+            .map { if (it < 1) 1 else it }
+            .getOrElse(1)
+        resValue("string", "build_number", agbaBuild.toString())
         ndk {
             abiFilters += "arm64-v8a"
         }
