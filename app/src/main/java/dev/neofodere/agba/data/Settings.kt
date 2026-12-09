@@ -198,6 +198,18 @@ class Settings(context: Context) {
         get() = bool("resume_state", false)
         set(value) = putBool("resume_state", value)
 
+    var textureDump: Boolean
+        get() = bool("texture_dump", false)
+        set(value) = putBool("texture_dump", value)
+
+    var textureReplace: Boolean
+        get() = bool("texture_replace", false)
+        set(value) = putBool("texture_replace", value)
+
+    var textureScale: Int
+        get() = int("texture_scale", 2).coerceIn(1, 3)
+        set(value) = putInt("texture_scale", value.coerceIn(1, 3))
+
     fun padBinding(action: PadAction): Int = int("pad_${action.name}", action.defaultKeyCode)
     fun setPadBinding(action: PadAction, keyCode: Int) = putInt("pad_${action.name}", keyCode)
     fun resetPadBindings() {

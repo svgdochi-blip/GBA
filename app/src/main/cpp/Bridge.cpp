@@ -116,13 +116,45 @@ JNIEXPORT void JNICALL BRIDGE(setGbPalette)(JNIEnv* env, jobject, jstring name) 
     emulator.applyGbPalette(value);
 }
 
-JNIEXPORT jint JNICALL BRIDGE(configureTextures)(JNIEnv* env, jobject, jstring dir, jboolean dump,
-                                                 jboolean replace) {
-    return Emulator::instance().configureTextures(toString(env, dir), dump == JNI_TRUE, replace == JNI_TRUE);
+JNIEXPORT jboolean JNICALL BRIDGE(configureTextures)(JNIEnv* env, jobject, jstring dir, jboolean dump,
+                                                     jboolean replace, jint scale) {
+    bool ok = Emulator::instance().configureTextures(toString(env, dir), dump == JNI_TRUE, replace == JNI_TRUE, scale);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL BRIDGE(addTextureReplacement)(JNIEnv* env, jobject, jint depth, jint hash, jint size,
+                                                         jintArray pixels) {
+    if (!pixels || size < 8 || size > 256) {
+        return JNI_FALSE;
+    }
+    const jsize count = static_cast<jsize>(size) * size;
+    if (env->GetArrayLength(pixels) < count) {
+        return JNI_FALSE;
+    }
+    std::vector<uint32_t> data(static_cast<size_t>(count));
+    env->GetIntArrayRegion(pixels, 0, count, reinterpret_cast<jint*>(data.data()));
+    bool ok = Emulator::instance().addTextureReplacement(depth, static_cast<uint32_t>(hash), size, data.data());
+    return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL BRIDGE(dumpedTextureCount)(JNIEnv*, jobject) {
     return Emulator::instance().dumpedTextureCount();
+}
+
+JNIEXPORT jint JNICALL BRIDGE(replacedTextureCount)(JNIEnv*, jobject) {
+    return Emulator::instance().replacedTextureCount();
+}
+
+JNIEXPORT jboolean JNICALL BRIDGE(startAudioDump)(JNIEnv* env, jobject, jstring path) {
+    return Emulator::instance().startAudioDump(toString(env, path)) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL BRIDGE(stopAudioDump)(JNIEnv*, jobject) {
+    Emulator::instance().stopAudioDump();
+}
+
+JNIEXPORT jboolean JNICALL BRIDGE(isAudioDumping)(JNIEnv*, jobject) {
+    return Emulator::instance().isAudioDumping() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL BRIDGE(readFrame)(JNIEnv* env, jobject, jobject buffer, jboolean force) {

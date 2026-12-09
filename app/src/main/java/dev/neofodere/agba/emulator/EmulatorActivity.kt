@@ -1,5 +1,6 @@
 package dev.neofodere.agba.emulator
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -28,6 +29,7 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -77,8 +79,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -101,6 +106,16 @@ class EmulatorActivity : BaseActivity(), SensorEventListener {
     private var framesPerSecond by mutableIntStateOf(0)
     private var showFps by mutableStateOf(false)
     private var slotRevision by mutableIntStateOf(0)
+    private var textureDump by mutableStateOf(false)
+    private var textureReplace by mutableStateOf(false)
+    private var textureScale by mutableIntStateOf(2)
+    private var audioRecording by mutableStateOf(false)
+    private var audioFile: File? = null
+    private var textureJob: Job? = null
+
+    private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(this, R.string.storage_access_needed, Toast.LENGTH_LONG).show()
+    }
 
     private var touchKeys = 0
     private var padKeys = 0
@@ -224,6 +239,7 @@ class EmulatorActivity : BaseActivity(), SensorEventListener {
             val auto = app.states.autoFile(game.id)
             if (settings.resumeState && auto.exists()) NativeCore.loadState(auto.path)
             applyLiveSettings()
+            startTextures()
             updatePaused()
         }
     }
@@ -568,6 +584,109 @@ class EmulatorActivity : BaseActivity(), SensorEventListener {
         )
     }
 
+    private fun startTextures() {
+        textureDump = settings.textureDump
+        textureReplace = settings.textureReplace
+        textureScale = settings.textureScale
+        if (!textureDump && !textureReplace) return
+        if (NativeCore.platform() != PLATFORM_GBA) {
+            textureDump = false
+            textureReplace = false
+            return
+        }
+        if (!TextureFiles.hasAccess(this)) {
+            textureDump = false
+            textureReplace = false
+            Toast.makeText(this, R.string.storage_access_needed, Toast.LENGTH_LONG).show()
+            return
+        }
+        applyTextures(announce = false)
+    }
+
+    private fun applyTextures(announce: Boolean) {
+        if (!loaded) return
+        val dump = textureDump
+        val replace = textureReplace
+        val scale = textureScale
+        val dir = TextureFiles.gameDir(game.title)
+        val previous = textureJob
+        textureJob = lifecycleScope.launch {
+            previous?.cancelAndJoin()
+            val result = withContext(Dispatchers.IO) {
+                val enabled = dump || replace
+                val ok = NativeCore.configureTextures(if (enabled) dir.path else "", dump, replace, scale)
+                val count = if (ok && replace) TextureFiles.loadReplacements(dir) { isActive } else 0
+                ok to count
+            }
+            if (!announce || destroyed) return@launch
+            val message = when {
+                !result.first -> getString(R.string.texture_gba_only)
+                replace -> getString(R.string.texture_replace_loaded, result.second)
+                dump -> getString(R.string.texture_dump_started, dir.path)
+                else -> return@launch
+            }
+            Toast.makeText(this@EmulatorActivity, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun ensureStorageAccess(): Boolean {
+        if (TextureFiles.hasAccess(this)) return true
+        Toast.makeText(this, R.string.storage_access_needed, Toast.LENGTH_LONG).show()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            for (intent in TextureFiles.accessIntents(this)) {
+                if (runCatching { startActivity(intent) }.isSuccess) break
+            }
+        } else {
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        return false
+    }
+
+    private fun toggleTexture(dump: Boolean) {
+        if (!loaded) return
+        if (NativeCore.platform() != PLATFORM_GBA) {
+            Toast.makeText(this, R.string.texture_gba_only, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val enable = !(if (dump) textureDump else textureReplace)
+        if (enable && !ensureStorageAccess()) return
+        if (dump) {
+            textureDump = enable
+            settings.textureDump = enable
+        } else {
+            textureReplace = enable
+            settings.textureReplace = enable
+        }
+        applyTextures(announce = enable)
+    }
+
+    private fun cycleTextureScale() {
+        textureScale = textureScale % MAX_TEXTURE_SCALE + 1
+        settings.textureScale = textureScale
+        if (textureDump || textureReplace) applyTextures(announce = false)
+    }
+
+    private fun toggleAudioRecord() {
+        if (!loaded) return
+        if (audioRecording) {
+            NativeCore.stopAudioDump()
+            audioRecording = false
+            Toast.makeText(this, getString(R.string.audio_saved, audioFile?.path ?: ""), Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!ensureStorageAccess()) return
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(TextureFiles.audioDir(), "${TextureFiles.safeName(game.title)}_$stamp.wav")
+        if (NativeCore.startAudioDump(file.path)) {
+            audioFile = file
+            audioRecording = true
+            Toast.makeText(this, getString(R.string.audio_recording_to, file.path), Toast.LENGTH_LONG).show()
+            closeMenu()
+        } else {
+            Toast.makeText(this, R.string.audio_record_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun resetGame() {
         NativeCore.reset()
         closeMenu()
@@ -604,6 +723,10 @@ class EmulatorActivity : BaseActivity(), SensorEventListener {
         onCheats = { startActivity(CheatsActivity.intentFor(this, game.id)) },
         onSettings = { startActivity(Intent(this, SettingsActivity::class.java)) },
         onEditControls = ::startEditing,
+        onToggleTextureDump = { toggleTexture(dump = true) },
+        onToggleTextureReplace = { toggleTexture(dump = false) },
+        onCycleTextureScale = ::cycleTextureScale,
+        onToggleAudioRecord = ::toggleAudioRecord,
         onQuit = ::finish,
     )
 
@@ -629,7 +752,10 @@ class EmulatorActivity : BaseActivity(), SensorEventListener {
                 val cover by produceState<ImageBitmap?>(null) {
                     value = withContext(Dispatchers.IO) { app.library.loadCover(game.id, COVER_SIZE)?.asImageBitmap() }
                 }
-                PauseMenu(screen, game.title, game.platform, cover, fastForwardLocked, slots, actions)
+                PauseMenu(
+                    screen, game.title, game.platform, cover, fastForwardLocked,
+                    ToolState(textureDump, textureReplace, textureScale, audioRecording), slots, actions,
+                )
             }
             if (editing) {
                 EditBar(
@@ -657,6 +783,8 @@ class EmulatorActivity : BaseActivity(), SensorEventListener {
         private const val SCREENSHOT_SCALE = 4
         private const val SCALE_STEP = 0.1f
         private const val COVER_SIZE = 160
+        private const val PLATFORM_GBA = 0
+        private const val MAX_TEXTURE_SCALE = 3
 
         fun intentFor(context: Context, gameId: String): Intent =
             Intent(context, EmulatorActivity::class.java)

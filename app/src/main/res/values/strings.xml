@@ -191,4 +191,18 @@
     <string name="one_minute">1 minute</string>
     <string name="hide_on_gamepad">Hide when a controller is connected</string>
     <string name="hide_on_gamepad_summary">Touch controls stay hidden while a gamepad is connected</string>
+    <string name="texture_dump_on">Texture dump: on</string>
+    <string name="texture_dump_off">Texture dump: off</string>
+    <string name="texture_replace_on">Texture replace: on</string>
+    <string name="texture_replace_off">Texture replace: off</string>
+    <string name="texture_scale">Texture scale: %1$dx</string>
+    <string name="audio_record_start">Record audio</string>
+    <string name="audio_record_stop">Stop recording audio</string>
+    <string name="texture_gba_only">Texture dump and replace only work with GBA games.</string>
+    <string name="storage_access_needed">Allow access to all files so aGBA can use /sdcard/GBA, then try again.</string>
+    <string name="texture_dump_started">Dumping textures to %1$s</string>
+    <string name="texture_replace_loaded">Replacement textures loaded: %1$d</string>
+    <string name="audio_recording_to">Recording audio to %1$s</string>
+    <string name="audio_saved">Audio saved: %1$s</string>
+    <string name="audio_record_failed">Could not start recording.</string>
 </resources>

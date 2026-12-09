@@ -32,7 +32,16 @@ object NativeCore {
     external fun readFrame(buffer: ByteBuffer, force: Boolean): Int
     external fun gbPalettes(): Array<String>
 
-    /** Atur folder texture (berisi dump/ dan replace/). Mengembalikan jumlah tile pengganti yang termuat. Hanya GBA. */
-    external fun configureTextures(dir: String, dump: Boolean, replace: Boolean): Int
+    /** Atur folder texture (berisi dump/ dan replace/). false bila bukan GBA. Mengosongkan pengganti yang termuat. */
+    external fun configureTextures(dir: String, dump: Boolean, replace: Boolean, scale: Int): Boolean
+
+    /** Tambah satu PNG pengganti: depth 4 atau 8, hash dari nama file, argb = size*size piksel. */
+    external fun addTextureReplacement(depth: Int, hash: Int, size: Int, argb: IntArray): Boolean
     external fun dumpedTextureCount(): Int
+    external fun replacedTextureCount(): Int
+
+    /** Rekam keluaran audio ke file WAV. */
+    external fun startAudioDump(path: String): Boolean
+    external fun stopAudioDump()
+    external fun isAudioDumping(): Boolean
 }

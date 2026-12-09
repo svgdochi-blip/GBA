@@ -52,6 +52,8 @@ enum class MenuScreen { NONE, MAIN, SAVE, LOAD }
 
 class SlotInfo(val slot: Int, val modified: Long?, val thumbnail: ImageBitmap?)
 
+class ToolState(val dump: Boolean, val replace: Boolean, val scale: Int, val recording: Boolean)
+
 class MenuActions(
     val onResume: () -> Unit,
     val onShowSlots: (MenuScreen) -> Unit,
@@ -65,6 +67,10 @@ class MenuActions(
     val onCheats: () -> Unit,
     val onSettings: () -> Unit,
     val onEditControls: () -> Unit,
+    val onToggleTextureDump: () -> Unit,
+    val onToggleTextureReplace: () -> Unit,
+    val onCycleTextureScale: () -> Unit,
+    val onToggleAudioRecord: () -> Unit,
     val onQuit: () -> Unit,
 )
 
@@ -75,6 +81,7 @@ fun PauseMenu(
     platform: Platform,
     cover: ImageBitmap?,
     fastForwardLocked: Boolean,
+    tools: ToolState,
     slots: List<SlotInfo>,
     actions: MenuActions,
 ) {
@@ -102,7 +109,7 @@ fun PauseMenu(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (screen == MenuScreen.MAIN) {
-                        MainItems(fastForwardLocked, actions)
+                        MainItems(fastForwardLocked, tools, actions)
                     } else {
                         SlotItems(screen, slots, actions)
                     }
@@ -165,7 +172,7 @@ private fun MenuGroup(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun MainItems(fastForwardLocked: Boolean, actions: MenuActions) {
+private fun MainItems(fastForwardLocked: Boolean, tools: ToolState, actions: MenuActions) {
     Spacer(Modifier.height(2.dp))
     MenuGroup {
         MenuItem(stringResource(R.string.resume), actions.onResume)
@@ -183,6 +190,21 @@ private fun MainItems(fastForwardLocked: Boolean, actions: MenuActions) {
         )
         MenuItem(stringResource(R.string.screenshot), actions.onScreenshot)
         MenuItem(stringResource(R.string.reset_game), actions.onReset)
+    }
+    MenuGroup {
+        MenuItem(
+            stringResource(if (tools.dump) R.string.texture_dump_on else R.string.texture_dump_off),
+            actions.onToggleTextureDump,
+        )
+        MenuItem(
+            stringResource(if (tools.replace) R.string.texture_replace_on else R.string.texture_replace_off),
+            actions.onToggleTextureReplace,
+        )
+        MenuItem(stringResource(R.string.texture_scale, tools.scale), actions.onCycleTextureScale)
+        MenuItem(
+            stringResource(if (tools.recording) R.string.audio_record_stop else R.string.audio_record_start),
+            actions.onToggleAudioRecord,
+        )
     }
     MenuGroup {
         MenuItem(stringResource(R.string.cheats), actions.onCheats)

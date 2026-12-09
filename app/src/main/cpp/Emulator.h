@@ -3,6 +3,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <map>
 #include <mutex>
 #include <string>
@@ -17,7 +18,7 @@
 #include <mgba-util/audio-resampler.h>
 
 #include "AudioOutput.h"
-#include "TexturePack.h"
+#include "TextureDump.h"
 
 struct CheatEntry {
     std::string name;
@@ -64,9 +65,16 @@ public:
     void applyCheats(const std::vector<CheatEntry>& cheats);
     void applyGbPalette(const std::string& name);
 
-    // Dump/replace texture (hanya GBA). Mengembalikan jumlah tile pengganti yang termuat.
-    int configureTextures(const std::string& dir, bool dump, bool replace);
+    // Dump/replace texture PNG (hanya GBA). false bila tidak ada core atau bukan GBA.
+    bool configureTextures(const std::string& dir, bool dump, bool replace, int scale);
+    bool addTextureReplacement(int depth, uint32_t hash, int size, const uint32_t* argb);
     int dumpedTextureCount();
+    int replacedTextureCount();
+
+    // Rekam keluaran audio ke WAV (PCM 16-bit stereo).
+    bool startAudioDump(const std::string& path);
+    void stopAudioDump();
+    bool isAudioDumping();
 
     int readFrame(uint8_t* dst, size_t capacity, bool force);
 
@@ -144,6 +152,10 @@ private:
     int64_t nextFrameNanos = 0;
     bool resyncClock = true;
 
-    TexturePack textures;
+    TextureDump textures;
     struct mCoreCallbacks textureCallbacks = {};
+
+    std::mutex wavMutex;
+    FILE* wavFile = nullptr;
+    uint32_t wavBytes = 0;
 };

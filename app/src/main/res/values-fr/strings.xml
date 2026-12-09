@@ -190,4 +190,18 @@
     <string name="one_minute">1 minute</string>
     <string name="hide_on_gamepad">Masquer quand une manette est connectée</string>
     <string name="hide_on_gamepad_summary">Les commandes tactiles restent masquées tant qu\'une manette est connectée</string>
+    <string name="texture_dump_on">Extraction des textures : activée</string>
+    <string name="texture_dump_off">Extraction des textures : désactivée</string>
+    <string name="texture_replace_on">Remplacement des textures : activé</string>
+    <string name="texture_replace_off">Remplacement des textures : désactivé</string>
+    <string name="texture_scale">Échelle des textures : %1$dx</string>
+    <string name="audio_record_start">Enregistrer l\'audio</string>
+    <string name="audio_record_stop">Arrêter l\'enregistrement audio</string>
+    <string name="texture_gba_only">L\'extraction et le remplacement de textures ne fonctionnent qu\'avec les jeux GBA.</string>
+    <string name="storage_access_needed">Autorisez l\'accès à tous les fichiers pour que aGBA utilise /sdcard/GBA, puis réessayez.</string>
+    <string name="texture_dump_started">Extraction des textures vers %1$s</string>
+    <string name="texture_replace_loaded">Textures de remplacement chargées : %1$d</string>
+    <string name="audio_recording_to">Enregistrement audio vers %1$s</string>
+    <string name="audio_saved">Audio enregistré : %1$s</string>
+    <string name="audio_record_failed">Impossible de démarrer l\'enregistrement.</string>
 </resources>

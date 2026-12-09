@@ -1,6 +1,7 @@
 #include "Emulator.h"
 
 #include <android/log.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -171,8 +172,7 @@ int Emulator::load(int romFd, int patchFd, const std::string& savePath) {
     textureCallbacks.context = this;
     textureCallbacks.videoFrameStarted = onVideoFrameStarted;
     core->addCoreCallbacks(core, &textureCallbacks);
-    textures.configure(stringOption("textureDir"), intOption("textureDump", 0) != 0,
-                       intOption("textureReplace", 0) != 0);
+    textures.configure("", false, false, 2);
     applyGbPalette(stringOption("gbPalette"));
     core->reset(core);
 
@@ -285,6 +285,7 @@ void Emulator::shutdown() {
         worker.join();
     }
     started = false;
+    stopAudioDump();
     audio.close();
     if (!core) {
         return;
@@ -510,33 +511,129 @@ void Emulator::applyGbPalette(const std::string& name) {
     }
 }
 
-int Emulator::configureTextures(const std::string& dir, bool dump, bool replace) {
-    std::lock_guard<std::mutex> lock(coreMutex);
-    textures.configure(dir, dump, replace);
-    return static_cast<int>(textures.replacementCount());
+namespace {
+
+// Menjembatani TextureDump ke bus memori mGBA (tanpa efek samping waktu/siklus).
+class CoreBus : public TextureDump::Bus {
+public:
+    explicit CoreBus(struct mCore* target) : core(target) {}
+
+    uint16_t read16(uint32_t address) override {
+        return static_cast<uint16_t>(core->busRead16(core, address));
+    }
+
+    void write16(uint32_t address, uint16_t value) override {
+        core->busWrite16(core, address, value);
+    }
+
+private:
+    struct mCore* core;
+};
+
+void makeParentDirs(const std::string& path) {
+    for (size_t i = 1; i < path.size(); ++i) {
+        if (path[i] == '/') {
+            mkdir(path.substr(0, i).c_str(), 0775);
+        }
+    }
+}
+
+void putLe16(uint8_t* out, uint16_t value) {
+    out[0] = static_cast<uint8_t>(value);
+    out[1] = static_cast<uint8_t>(value >> 8);
+}
+
+void putLe32(uint8_t* out, uint32_t value) {
+    out[0] = static_cast<uint8_t>(value);
+    out[1] = static_cast<uint8_t>(value >> 8);
+    out[2] = static_cast<uint8_t>(value >> 16);
+    out[3] = static_cast<uint8_t>(value >> 24);
+}
+
+void writeWavHeader(FILE* file, uint32_t dataBytes) {
+    const uint32_t rate = static_cast<uint32_t>(AudioOutput::kSampleRate);
+    uint8_t header[44];
+    memcpy(header, "RIFF", 4);
+    putLe32(header + 4, 36 + dataBytes);
+    memcpy(header + 8, "WAVEfmt ", 8);
+    putLe32(header + 16, 16);
+    putLe16(header + 20, 1);
+    putLe16(header + 22, 2);
+    putLe32(header + 24, rate);
+    putLe32(header + 28, rate * 4);
+    putLe16(header + 32, 4);
+    putLe16(header + 34, 16);
+    memcpy(header + 36, "data", 4);
+    putLe32(header + 40, dataBytes);
+    fseek(file, 0, SEEK_SET);
+    fwrite(header, 1, sizeof(header), file);
+}
+
+}  // namespace
+
+bool Emulator::configureTextures(const std::string& dir, bool dump, bool replace, int scale) {
+    {
+        std::lock_guard<std::mutex> lock(coreMutex);
+        if (!core || core->platform(core) != mPLATFORM_GBA) {
+            textures.configure("", false, false, scale);
+            return false;
+        }
+    }
+    textures.configure(dir, dump, replace, scale);
+    return true;
+}
+
+bool Emulator::addTextureReplacement(int depth, uint32_t hash, int size, const uint32_t* argb) {
+    return textures.addReplacement(depth, hash, size, argb);
 }
 
 int Emulator::dumpedTextureCount() {
-    std::lock_guard<std::mutex> lock(coreMutex);
     return static_cast<int>(textures.dumpedCount());
+}
+
+int Emulator::replacedTextureCount() {
+    return static_cast<int>(textures.replacementCount());
+}
+
+bool Emulator::startAudioDump(const std::string& path) {
+    stopAudioDump();
+    makeParentDirs(path);
+    FILE* file = fopen(path.c_str(), "wb");
+    if (!file) {
+        return false;
+    }
+    writeWavHeader(file, 0);
+    std::lock_guard<std::mutex> lock(wavMutex);
+    wavFile = file;
+    wavBytes = 0;
+    return true;
+}
+
+void Emulator::stopAudioDump() {
+    std::lock_guard<std::mutex> lock(wavMutex);
+    if (!wavFile) {
+        return;
+    }
+    writeWavHeader(wavFile, wavBytes);
+    fclose(wavFile);
+    wavFile = nullptr;
+    wavBytes = 0;
+}
+
+bool Emulator::isAudioDumping() {
+    std::lock_guard<std::mutex> lock(wavMutex);
+    return wavFile != nullptr;
 }
 
 // Dipanggil mGBA di dalam runFrame (coreMutex sudah dipegang) saat frame baru dimulai,
 // yaitu setelah game selesai mengunggah tile di VBlank dan sebelum scanline pertama digambar.
 void Emulator::onVideoFrameStarted(void* context) {
     Emulator* self = static_cast<Emulator*>(context);
-    if (!self->core || !self->textures.active() || self->core->platform(self->core) != mPLATFORM_GBA) {
+    if (!self->core || self->core->platform(self->core) != mPLATFORM_GBA || !self->textures.active()) {
         return;
     }
-    size_t size = 0;
-    void* vram = self->core->getMemoryBlock(self->core, 0x06000000, &size);
-    if (!vram || size < 0x18000) {
-        return;
-    }
-    // Mode bitmap (3-5) memakai 0x06000000-0x06013FFF sebagai framebuffer, bukan tile.
-    uint16_t dispcnt = self->core->busRead16(self->core, 0x04000000);
-    size_t start = (dispcnt & 7) >= 3 ? 0x14000 : 0;
-    self->textures.process(static_cast<uint8_t*>(vram), size, start);
+    CoreBus bus(self->core);
+    self->textures.process(bus);
 }
 
 int Emulator::readFrame(uint8_t* dst, size_t capacity, bool force) {
@@ -633,6 +730,13 @@ void Emulator::pushAudio(bool silent) {
     }
     available = std::min(available, audioScratch.size() / 2);
     size_t frames = mAudioBufferRead(&outputBuffer, audioScratch.data(), available);
+    {
+        std::lock_guard<std::mutex> wavLock(wavMutex);
+        if (wavFile && frames > 0 &&
+            fwrite(audioScratch.data(), sizeof(int16_t) * 2, frames, wavFile) == frames) {
+            wavBytes += static_cast<uint32_t>(frames * 4);
+        }
+    }
     int volume = intOption("mute", 0) ? 0 : std::min(100, std::max(0, intOption("volume", 100)));
     if (volume != 100) {
         for (size_t i = 0; i < frames * 2; ++i) {

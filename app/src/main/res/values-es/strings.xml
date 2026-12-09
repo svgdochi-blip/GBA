@@ -190,4 +190,18 @@
     <string name="one_minute">1 minuto</string>
     <string name="hide_on_gamepad">Ocultar al conectar un mando</string>
     <string name="hide_on_gamepad_summary">Los controles táctiles se ocultan mientras haya un mando conectado</string>
+    <string name="texture_dump_on">Volcado de texturas: activado</string>
+    <string name="texture_dump_off">Volcado de texturas: desactivado</string>
+    <string name="texture_replace_on">Reemplazo de texturas: activado</string>
+    <string name="texture_replace_off">Reemplazo de texturas: desactivado</string>
+    <string name="texture_scale">Escala de texturas: %1$dx</string>
+    <string name="audio_record_start">Grabar audio</string>
+    <string name="audio_record_stop">Detener la grabación de audio</string>
+    <string name="texture_gba_only">El volcado y el reemplazo de texturas solo funcionan con juegos de GBA.</string>
+    <string name="storage_access_needed">Permite el acceso a todos los archivos para que aGBA use /sdcard/GBA y vuelve a intentarlo.</string>
+    <string name="texture_dump_started">Volcando texturas en %1$s</string>
+    <string name="texture_replace_loaded">Texturas de reemplazo cargadas: %1$d</string>
+    <string name="audio_recording_to">Grabando audio en %1$s</string>
+    <string name="audio_saved">Audio guardado: %1$s</string>
+    <string name="audio_record_failed">No se pudo iniciar la grabación.</string>
 </resources>

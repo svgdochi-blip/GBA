@@ -129,9 +129,9 @@ add_library(agba SHARED
     AudioOutput.cpp
     Bridge.cpp
     Emulator.cpp
-    TexturePack.cpp
+    TextureDump.cpp
 )
 set_target_properties(agba PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 target_compile_options(agba PRIVATE -O3 -Wall)
-target_link_libraries(agba mgba aaudio log m)
+target_link_libraries(agba mgba aaudio log m z)
 target_link_options(agba PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
